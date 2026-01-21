@@ -1,8 +1,9 @@
+import { memo } from "react";
 import { TextOverlay } from "../TextOverlay";
 import { MinimalPanel } from "../MinimalPanel";
 import type { SectionProps } from "../types";
 
-export const WaveguideSection = ({ scrollProgress }: SectionProps) => {
+export const WaveguideSection = memo(function WaveguideSection({ scrollProgress }: SectionProps) {
   return (
     <TextOverlay
       scrollProgress={scrollProgress}
@@ -83,4 +84,4 @@ export const WaveguideSection = ({ scrollProgress }: SectionProps) => {
       </MinimalPanel>
     </TextOverlay>
   );
-};
+});

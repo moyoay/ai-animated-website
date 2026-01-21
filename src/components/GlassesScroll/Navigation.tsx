@@ -1,8 +1,8 @@
-import { motion } from "framer-motion";
+import { memo } from "react";
 
-export const Navigation = () => {
+export const Navigation = memo(function Navigation() {
   return (
-    <motion.nav
+    <nav
       style={{
         position: "absolute",
         top: 0,
@@ -13,11 +13,15 @@ export const Navigation = () => {
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
+        animation: "navFadeIn 0.8s ease-out 0.3s both",
       }}
-      initial={{ opacity: 0, y: -20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.8, delay: 0.3 }}
     >
+      <style>{`
+        @keyframes navFadeIn {
+          from { opacity: 0; transform: translateY(-20px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+      `}</style>
       {/* Logo */}
       <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
         <div style={{ width: "32px", height: "32px" }}>
@@ -72,7 +76,7 @@ export const Navigation = () => {
           letterSpacing: "0.15em",
           textTransform: "uppercase",
           cursor: "pointer",
-          transition: "all 0.3s",
+          transition: "background-color 0.3s",
         }}
         onMouseEnter={(e) => {
           e.currentTarget.style.backgroundColor = "rgba(255,255,255,0.05)";
@@ -83,6 +87,6 @@ export const Navigation = () => {
       >
         Reserve
       </button>
-    </motion.nav>
+    </nav>
   );
-};
+});

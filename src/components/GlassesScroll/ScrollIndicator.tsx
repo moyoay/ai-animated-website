@@ -1,14 +1,14 @@
-import { motion } from "framer-motion";
+import { memo } from "react";
 
 interface ScrollIndicatorProps {
   visible: boolean;
 }
 
-export const ScrollIndicator = ({ visible }: ScrollIndicatorProps) => {
+export const ScrollIndicator = memo(function ScrollIndicator({ visible }: ScrollIndicatorProps) {
   if (!visible) return null;
 
   return (
-    <motion.div
+    <div
       style={{
         position: "absolute",
         bottom: "2rem",
@@ -18,11 +18,23 @@ export const ScrollIndicator = ({ visible }: ScrollIndicatorProps) => {
         flexDirection: "column",
         alignItems: "center",
         zIndex: 20,
+        animation: "fadeIn 1s ease-out 1.5s both",
       }}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ delay: 1.5, duration: 1 }}
     >
+      <style>{`
+        @keyframes fadeIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        @keyframes scrollBounce {
+          0%, 100% { transform: translateY(0); }
+          50% { transform: translateY(8px); }
+        }
+        @keyframes borderPulse {
+          0%, 100% { border-color: rgba(255,255,255,0.2); }
+          50% { border-color: rgba(255,255,255,0.4); }
+        }
+      `}</style>
       <p
         style={{
           color: "rgba(255,255,255,0.3)",
@@ -34,7 +46,7 @@ export const ScrollIndicator = ({ visible }: ScrollIndicatorProps) => {
       >
         Scroll to Explore
       </p>
-      <motion.div
+      <div
         style={{
           width: "20px",
           height: "32px",
@@ -44,27 +56,19 @@ export const ScrollIndicator = ({ visible }: ScrollIndicatorProps) => {
           alignItems: "flex-start",
           justifyContent: "center",
           padding: "4px",
+          animation: "borderPulse 2s ease-in-out infinite",
         }}
-        animate={{
-          borderColor: [
-            "rgba(255,255,255,0.2)",
-            "rgba(255,255,255,0.4)",
-            "rgba(255,255,255,0.2)",
-          ],
-        }}
-        transition={{ duration: 2, repeat: Infinity }}
       >
-        <motion.div
+        <div
           style={{
             width: "4px",
             height: "8px",
             backgroundColor: "rgba(255,255,255,0.6)",
             borderRadius: "2px",
+            animation: "scrollBounce 1.5s ease-in-out infinite",
           }}
-          animate={{ y: [0, 8, 0] }}
-          transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
         />
-      </motion.div>
-    </motion.div>
+      </div>
+    </div>
   );
-};
+});

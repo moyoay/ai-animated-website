@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { useScroll, useSpring } from "framer-motion";
+import { useScroll, useTransform } from "framer-motion";
 
 import { FRAME_COUNT } from "./constants";
 import { preloadImages } from "./utils";
@@ -24,16 +24,29 @@ export default function GlassesScroll() {
   const [isLoaded, setIsLoaded] = useState(false);
   const [currentProgress, setCurrentProgress] = useState(0);
 
+  // Refs for throttling
+  const lastFrameRef = useRef(-1);
+  const rafIdRef = useRef<number | null>(null);
+  const lastStateUpdateRef = useRef(0);
+  const pendingProgressRef = useRef(0);
+  const hasInitializedRef = useRef(false);
+  const lastProgressRef = useRef(0);
+
+  // Cache canvas context and dimensions
+  const canvasCtxRef = useRef<CanvasRenderingContext2D | null>(null);
+  const canvasDimensionsRef = useRef({ width: 0, height: 0, dpr: 1 });
+
   const { scrollYProgress } = useScroll({
     target: containerRef,
     offset: ["start start", "end end"],
   });
 
-  // Smooth spring for progress
-  const smoothProgress = useSpring(scrollYProgress, {
-    stiffness: 100,
-    damping: 30,
-    restDelta: 0.001,
+  // Use transform instead of spring for lighter weight
+  const smoothProgress = useTransform(scrollYProgress, [0, 1], [0, 1], {
+    ease: (t) => {
+      // Custom easing for smooth feel without spring overhead
+      return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    },
   });
 
   // Load images on mount
@@ -46,82 +59,131 @@ export default function GlassesScroll() {
     });
   }, []);
 
-  // Draw frame to canvas with COVER scaling (fills entire viewport)
+  // Setup canvas once
+  const setupCanvas = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    canvas.width = viewportWidth * dpr;
+    canvas.height = viewportHeight * dpr;
+    canvas.style.width = `${viewportWidth}px`;
+    canvas.style.height = `${viewportHeight}px`;
+
+    // Cache context
+    canvasCtxRef.current = canvas.getContext("2d", { alpha: false });
+    canvasDimensionsRef.current = { width: viewportWidth, height: viewportHeight, dpr };
+  }, []);
+
+  // Draw frame - minimal work
   const drawFrame = useCallback(
     (frameIndex: number) => {
-      const canvas = canvasRef.current;
-      const ctx = canvas?.getContext("2d");
-      if (!canvas || !ctx || images.length === 0) return;
+      const ctx = canvasCtxRef.current;
+      if (!ctx || images.length === 0) return;
+
+      if (frameIndex === lastFrameRef.current) return;
+      lastFrameRef.current = frameIndex;
 
       const img = images[frameIndex];
       if (!img) return;
 
-      // Get viewport dimensions
-      const viewportWidth = window.innerWidth;
-      const viewportHeight = window.innerHeight;
+      const { width: vw, height: vh, dpr } = canvasDimensionsRef.current;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // Use device pixel ratio for sharper rendering
-      const dpr = window.devicePixelRatio || 1;
-
-      canvas.width = viewportWidth * dpr;
-      canvas.height = viewportHeight * dpr;
-      canvas.style.width = `${viewportWidth}px`;
-      canvas.style.height = `${viewportHeight}px`;
-
-      ctx.scale(dpr, dpr);
-
-      // Calculate dimensions to COVER canvas (fill entire viewport, may crop)
       const imgRatio = img.width / img.height;
-      const canvasRatio = viewportWidth / viewportHeight;
+      const canvasRatio = vw / vh;
 
-      let drawWidth, drawHeight, drawX, drawY;
-
+      let dw, dh, dx, dy;
       if (imgRatio > canvasRatio) {
-        // Image is wider - fit height, crop sides
-        drawHeight = viewportHeight;
-        drawWidth = viewportHeight * imgRatio;
-        drawX = (viewportWidth - drawWidth) / 2;
-        drawY = 0;
+        dh = vh;
+        dw = vh * imgRatio;
+        dx = (vw - dw) / 2;
+        dy = 0;
       } else {
-        // Image is taller - fit width, crop top/bottom
-        drawWidth = viewportWidth;
-        drawHeight = viewportWidth / imgRatio;
-        drawX = 0;
-        drawY = (viewportHeight - drawHeight) / 2;
+        dw = vw;
+        dh = vw / imgRatio;
+        dx = 0;
+        dy = (vh - dh) / 2;
       }
 
-      // Clear and draw
-      ctx.fillStyle = "#0a0a0b";
-      ctx.fillRect(0, 0, viewportWidth, viewportHeight);
-      ctx.drawImage(img, drawX, drawY, drawWidth, drawHeight);
+      ctx.drawImage(img, dx, dy, dw, dh);
     },
     [images]
   );
 
-  // Subscribe to scroll progress changes
+  // Optimized scroll handler with velocity-based frame skipping
+  const handleProgress = useCallback((progress: number) => {
+    // Chrome sometimes fires with wrong initial value - ignore large jumps on first frame
+    if (!hasInitializedRef.current) {
+      hasInitializedRef.current = true;
+      if (progress > 0.1) {
+        return;
+      }
+    }
+
+    pendingProgressRef.current = progress;
+
+    if (rafIdRef.current !== null) return;
+
+    rafIdRef.current = requestAnimationFrame(() => {
+      rafIdRef.current = null;
+      const currentProg = pendingProgressRef.current;
+
+      // Calculate scroll velocity
+      const velocity = Math.abs(currentProg - lastProgressRef.current);
+      lastProgressRef.current = currentProg;
+
+      // For very fast scrolling, we can be less precise with frame updates
+      // This reduces canvas draw calls during rapid scroll
+      let frameIndex = Math.min(
+        Math.floor(currentProg * FRAME_COUNT),
+        FRAME_COUNT - 1
+      );
+
+      // Skip odd frames during fast scroll (velocity > 2% per frame)
+      if (velocity > 0.02 && frameIndex % 2 === 1) {
+        frameIndex = Math.max(0, frameIndex - 1);
+      }
+
+      drawFrame(frameIndex);
+
+      // Throttle React state updates to ~20fps (every 50ms)
+      const now = performance.now();
+      if (now - lastStateUpdateRef.current > 50) {
+        lastStateUpdateRef.current = now;
+        setCurrentProgress(currentProg);
+      }
+    });
+  }, [drawFrame]);
+
+  // Subscribe to scroll
   useEffect(() => {
     if (!isLoaded) return;
 
-    const unsubscribe = smoothProgress.on("change", (value) => {
-      setCurrentProgress(value);
-      const frameIndex = Math.min(
-        Math.floor(value * FRAME_COUNT),
-        FRAME_COUNT - 1
-      );
-      drawFrame(frameIndex);
-    });
+    setupCanvas();
+    hasInitializedRef.current = false; // Reset for fresh start
+    drawFrame(0); // Draw initial frame
 
-    // Draw initial frame
-    drawFrame(0);
+    const unsubscribe = smoothProgress.on("change", handleProgress);
 
-    return () => unsubscribe();
-  }, [isLoaded, smoothProgress, drawFrame]);
+    return () => {
+      unsubscribe();
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+      }
+    };
+  }, [isLoaded, smoothProgress, drawFrame, setupCanvas, handleProgress]);
 
   // Handle resize
   useEffect(() => {
     if (!isLoaded) return;
 
     const handleResize = () => {
+      setupCanvas();
+      lastFrameRef.current = -1;
       const frameIndex = Math.min(
         Math.floor(currentProgress * FRAME_COUNT),
         FRAME_COUNT - 1
@@ -131,7 +193,7 @@ export default function GlassesScroll() {
 
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
-  }, [isLoaded, currentProgress, drawFrame]);
+  }, [isLoaded, currentProgress, drawFrame, setupCanvas]);
 
   return (
     <div
@@ -142,7 +204,6 @@ export default function GlassesScroll() {
         backgroundColor: "#0a0a0b",
       }}
     >
-      {/* Sticky container that stays in view during scroll */}
       <div
         style={{
           position: "sticky",
@@ -151,12 +212,12 @@ export default function GlassesScroll() {
           width: "100%",
           height: "100vh",
           overflow: "hidden",
+          contain: "layout style paint",
+          willChange: "transform",
         }}
       >
-        {/* Loading state */}
         {!isLoaded && <LoadingScreen progress={loadingProgress} />}
 
-        {/* Canvas - full viewport */}
         <canvas
           ref={canvasRef}
           style={{
@@ -166,24 +227,29 @@ export default function GlassesScroll() {
             width: "100%",
             height: "100%",
             opacity: isLoaded ? 1 : 0,
+            contain: "strict",
           }}
         />
 
-        {/* Fixed Navigation - inside sticky container */}
         {isLoaded && <Navigation />}
 
-        {/* Text Overlays */}
-        {isLoaded && (
-          <>
-            <HeroSection scrollProgress={currentProgress} />
-            <WeightlessSection scrollProgress={currentProgress} />
-            <WaveguideSection scrollProgress={currentProgress} />
-            <NeuralSection scrollProgress={currentProgress} />
-            <CTASection scrollProgress={currentProgress} />
-          </>
+        {/* Only render sections near current progress to reduce DOM work */}
+        {isLoaded && currentProgress < 0.25 && (
+          <HeroSection scrollProgress={currentProgress} />
+        )}
+        {isLoaded && currentProgress >= 0.2 && currentProgress < 0.5 && (
+          <WeightlessSection scrollProgress={currentProgress} />
+        )}
+        {isLoaded && currentProgress >= 0.4 && currentProgress < 0.7 && (
+          <WaveguideSection scrollProgress={currentProgress} />
+        )}
+        {isLoaded && currentProgress >= 0.6 && currentProgress < 0.9 && (
+          <NeuralSection scrollProgress={currentProgress} />
+        )}
+        {isLoaded && currentProgress >= 0.8 && (
+          <CTASection scrollProgress={currentProgress} />
         )}
 
-        {/* Scroll indicator */}
         {isLoaded && <ScrollIndicator visible={currentProgress < 0.1} />}
       </div>
     </div>

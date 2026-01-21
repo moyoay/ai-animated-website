@@ -1,8 +1,9 @@
+import { memo } from "react";
 import { TextOverlay } from "../TextOverlay";
 import { MinimalPanel } from "../MinimalPanel";
 import type { SectionProps } from "../types";
 
-export const CTASection = ({ scrollProgress }: SectionProps) => {
+export const CTASection = memo(function CTASection({ scrollProgress }: SectionProps) {
   return (
     <TextOverlay scrollProgress={scrollProgress} showRange={[0.85, 1]} blurIntensity={50} skipFadeOut>
       <MinimalPanel style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
@@ -133,4 +134,4 @@ export const CTASection = ({ scrollProgress }: SectionProps) => {
       </MinimalPanel>
     </TextOverlay>
   );
-};
+});
