@@ -1,8 +1,56 @@
+import { memo } from "react";
 import type { TextOverlayProps, PositionStyle } from "./types";
 import { BlurVignette } from "./BlurVignette";
 import { WindText } from "./WindText";
 
-export const TextOverlay = ({
+// Pre-computed position styles
+const positionStyles: PositionStyle = {
+  center: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    textAlign: "center",
+  },
+  "top-center": {
+    display: "flex",
+    alignItems: "flex-start",
+    justifyContent: "center",
+    textAlign: "center",
+    paddingTop: "clamp(2rem, 4vh, 3rem)",
+  },
+  left: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "flex-start",
+    textAlign: "left",
+    paddingLeft: "clamp(2rem, 8vw, 6rem)",
+  },
+  right: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    textAlign: "right",
+    paddingRight: "clamp(2rem, 8vw, 6rem)",
+  },
+  "bottom-left": {
+    display: "flex",
+    alignItems: "flex-end",
+    justifyContent: "flex-start",
+    textAlign: "left",
+    paddingLeft: "clamp(2rem, 8vw, 6rem)",
+    paddingBottom: "clamp(3rem, 10vh, 6rem)",
+  },
+  "bottom-right": {
+    display: "flex",
+    alignItems: "flex-end",
+    justifyContent: "flex-end",
+    textAlign: "right",
+    paddingRight: "clamp(2rem, 8vw, 6rem)",
+    paddingBottom: "clamp(3rem, 10vh, 6rem)",
+  },
+};
+
+export const TextOverlay = memo(function TextOverlay({
   children,
   scrollProgress,
   showRange,
@@ -11,8 +59,13 @@ export const TextOverlay = ({
   blurIntensity = 20,
   skipFadeIn = false,
   skipFadeOut = false,
-}: TextOverlayProps) => {
+}: TextOverlayProps) {
   const [start, end] = showRange;
+
+  // Early exit: completely outside range with no skip flags
+  if (scrollProgress < start - 0.01 && !skipFadeIn) return null;
+  if (scrollProgress > end + 0.01 && !skipFadeOut) return null;
+
   const fadeInEnd = start + 0.05;
   const fadeOutStart = end - 0.05;
 
@@ -62,51 +115,8 @@ export const TextOverlay = ({
     }
   }
 
-  const positionStyles: PositionStyle = {
-    center: {
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      textAlign: "center",
-    },
-    "top-center": {
-      display: "flex",
-      alignItems: "flex-start",
-      justifyContent: "center",
-      textAlign: "center",
-      paddingTop: "clamp(2rem, 4vh, 3rem)",
-    },
-    left: {
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "flex-start",
-      textAlign: "left",
-      paddingLeft: "clamp(2rem, 8vw, 6rem)",
-    },
-    right: {
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "flex-end",
-      textAlign: "right",
-      paddingRight: "clamp(2rem, 8vw, 6rem)",
-    },
-    "bottom-left": {
-      display: "flex",
-      alignItems: "flex-end",
-      justifyContent: "flex-start",
-      textAlign: "left",
-      paddingLeft: "clamp(2rem, 8vw, 6rem)",
-      paddingBottom: "clamp(3rem, 10vh, 6rem)",
-    },
-    "bottom-right": {
-      display: "flex",
-      alignItems: "flex-end",
-      justifyContent: "flex-end",
-      textAlign: "right",
-      paddingRight: "clamp(2rem, 8vw, 6rem)",
-      paddingBottom: "clamp(3rem, 10vh, 6rem)",
-    },
-  };
+  // Don't render if hidden
+  if (mode === "hidden" && opacity < 0.01) return null;
 
   return (
     <div
@@ -117,7 +127,7 @@ export const TextOverlay = ({
       }}
     >
       {/* Blur vignette backdrop */}
-      {blurEnabled && opacity > 0 && (
+      {blurEnabled && opacity > 0.01 && (
         <BlurVignette
           opacity={opacity}
           position={position}
@@ -131,8 +141,6 @@ export const TextOverlay = ({
           position: "absolute",
           inset: 0,
           zIndex: 10,
-          // Removed container opacity so individual chars can control it
-          // But if mode is hidden, we hide container to avoid paint
           opacity: mode === "hidden" ? 0 : 1,
           ...positionStyles[position],
         }}
@@ -143,4 +151,4 @@ export const TextOverlay = ({
       </div>
     </div>
   );
-};
+});

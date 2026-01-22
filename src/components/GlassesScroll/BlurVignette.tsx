@@ -1,3 +1,4 @@
+import { memo, useMemo } from "react";
 import type { TextOverlayProps } from "./types";
 
 type Position = NonNullable<TextOverlayProps["position"]>;
@@ -8,111 +9,47 @@ interface BlurVignetteProps {
   maxBlur?: number;
 }
 
-const getVignetteStyles = (position: Position): React.CSSProperties => {
-  const baseStyles: React.CSSProperties = {
-    position: "absolute",
-    pointerEvents: "none",
-  };
-
-  // Use a consistent large square size that scales with the viewport (vmin).
-  // This ensures the circular gradient is always a perfect circle.
-  const size = "100vmin";
-
-  const positionMap: Record<Position, React.CSSProperties> = {
-    center: {
-      ...baseStyles,
-      top: "50%",
-      left: "50%",
-      transform: "translate(-50%, -50%)",
-      width: size,
-      height: size,
-    },
-    "top-center": {
-      ...baseStyles,
-      top: "20%",
-      left: "50%",
-      transform: "translate(-50%, -50%)",
-      width: size,
-      height: size,
-    },
-    left: {
-      ...baseStyles,
-      top: "50%",
-      left: "0%",
-      // Shift center slightly left off-screen to align with left-aligned text
-      transform: "translate(-25%, -50%)",
-      width: size,
-      height: size,
-    },
-    right: {
-      ...baseStyles,
-      top: "50%",
-      right: "0%",
-      // Shift center slightly right off-screen
-      transform: "translate(25%, -50%)",
-      width: size,
-      height: size,
-    },
-    "bottom-left": {
-      ...baseStyles,
-      bottom: "0%",
-      left: "0%",
-      // Center the vignette in the bottom-left corner area
-      transform: "translate(-20%, 20%)",
-      width: size,
-      height: size,
-    },
-    "bottom-right": {
-      ...baseStyles,
-      bottom: "0%",
-      right: "0%",
-      // Center the vignette in the bottom-right corner area
-      transform: "translate(20%, 20%)",
-      width: size,
-      height: size,
-    },
-  };
-
-  return positionMap[position];
+// Position offsets for the gradient center
+const positionOffsets: Record<Position, { x: string; y: string }> = {
+  center: { x: "50%", y: "50%" },
+  "top-center": { x: "50%", y: "25%" },
+  left: { x: "20%", y: "50%" },
+  right: { x: "80%", y: "50%" },
+  "bottom-left": { x: "25%", y: "75%" },
+  "bottom-right": { x: "75%", y: "75%" },
 };
 
-const getMaskGradient = (): string => {
-  // Use closest-side circle to guarantee the gradient is perfectly circular
-  // and fades to 0 opacity exactly at the edges of the container, preventing hard edges.
-  return `radial-gradient(
-    closest-side circle at 50% 50%,
-    rgba(0,0,0,1) 0%,
-    rgba(0,0,0,0.9) 25%,
-    rgba(0,0,0,0.6) 50%,
-    rgba(0,0,0,0.3) 75%,
-    rgba(0,0,0,0) 100%
-  )`;
-};
-
-export const BlurVignette = ({
+export const BlurVignette = memo(function BlurVignette({
   opacity,
   position,
-  maxBlur = 40,
-}: BlurVignetteProps) => {
-  const blurAmount = opacity * maxBlur;
-  const maskGradient = getMaskGradient();
+}: BlurVignetteProps) {
+  // Round opacity to reduce re-renders
+  const roundedOpacity = Math.round(opacity * 50) / 50;
 
-  return (
-    <div
-      style={{
-        ...getVignetteStyles(position),
-        zIndex: 5,
-        // Reduced background opacity for better blending
-        backgroundColor: `rgba(0,0,0,0.45)`,
-        backdropFilter: `blur(${blurAmount}px)`,
-        WebkitBackdropFilter: `blur(${blurAmount}px)`,
-        opacity: opacity,
-        mask: maskGradient,
-        WebkitMask: maskGradient,
-        willChange: "backdrop-filter, opacity, transform",
-        transform: `${getVignetteStyles(position).transform || ""} translateZ(0)`.trim(),
-        backfaceVisibility: "hidden",
-      }}
-    />
-  );
-};
+  const style = useMemo((): React.CSSProperties => {
+    const { x, y } = positionOffsets[position];
+
+    return {
+      position: "absolute",
+      inset: 0,
+      pointerEvents: "none",
+      zIndex: 5,
+      // Simple radial gradient instead of expensive backdrop-filter blur
+      background: `radial-gradient(
+        ellipse 60% 50% at ${x} ${y},
+        rgba(0, 0, 0, 0.7) 0%,
+        rgba(0, 0, 0, 0.4) 40%,
+        transparent 70%
+      )`,
+      opacity: roundedOpacity,
+    };
+  }, [position, roundedOpacity]);
+
+  if (roundedOpacity < 0.02) return null;
+
+  return <div style={style} />;
+}, (prevProps, nextProps) => {
+  const prevOpacity = Math.round(prevProps.opacity * 50) / 50;
+  const nextOpacity = Math.round(nextProps.opacity * 50) / 50;
+  return prevProps.position === nextProps.position && prevOpacity === nextOpacity;
+});

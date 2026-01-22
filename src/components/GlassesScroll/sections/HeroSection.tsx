@@ -1,8 +1,9 @@
+import { memo } from "react";
 import { TextOverlay } from "../TextOverlay";
 import { MinimalPanel } from "../MinimalPanel";
 import type { SectionProps } from "../types";
 
-export const HeroSection = ({ scrollProgress }: SectionProps) => {
+export const HeroSection = memo(function HeroSection({ scrollProgress }: SectionProps) {
   return (
     <TextOverlay scrollProgress={scrollProgress} showRange={[0, 0.2]} position="top-center" skipFadeIn>
       <MinimalPanel style={{ textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center" }}>
@@ -35,4 +36,4 @@ export const HeroSection = ({ scrollProgress }: SectionProps) => {
       </MinimalPanel>
     </TextOverlay>
   );
-};
+});

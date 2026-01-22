@@ -1,8 +1,9 @@
+import { memo } from "react";
 import { TextOverlay } from "../TextOverlay";
 import { MinimalPanel } from "../MinimalPanel";
 import type { SectionProps } from "../types";
 
-export const NeuralSection = ({ scrollProgress }: SectionProps) => {
+export const NeuralSection = memo(function NeuralSection({ scrollProgress }: SectionProps) {
   return (
     <TextOverlay
       scrollProgress={scrollProgress}
@@ -80,4 +81,4 @@ export const NeuralSection = ({ scrollProgress }: SectionProps) => {
       </MinimalPanel>
     </TextOverlay>
   );
-};
+});
